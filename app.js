@@ -23,7 +23,7 @@ function detectInitialLangAndRoute() {
 async function fetchDataAndInit() {
   try {
     const res = await fetch('/data.json');
-    siteData = await res.json();
+    siteData = window.EternalCMS.applyGissy(await res.json(), await window.EternalCMS.read());
     renderSite();
     handleRouteChanged();
   } catch (err) {
@@ -264,7 +264,7 @@ function renderSite() {
   const bioContainer = document.getElementById('profile-bio');
   if (bioContainer && profile.bio) {
     const bioText = typeof profile.bio === 'object' ? profile.bio[currentLang] : profile.bio;
-    let formattedBio = bioText.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    let formattedBio = String(bioText).replace(/[&<>]/g, x=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[x])).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
     bioContainer.innerHTML = formattedBio;
   }
 
