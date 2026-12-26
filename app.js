@@ -21,11 +21,19 @@ function detectInitialLangAndRoute() {
 }
 
 async function fetchDataAndInit() {
+  const approved = window.EternalCMS.read();
   try {
     const res = await fetch('/data.json');
-    siteData = window.EternalCMS.applyGissy(await res.json(), await window.EternalCMS.read());
-    renderSite();
-    handleRouteChanged();
+    siteData = await res.json();
+    handleRouteChanged(); // Renders original immediately; do not duplicate initial render.
+    const revision = await approved;
+    if (revision?.overrides.length) {
+      const oldProfile = JSON.stringify(siteData.profile);
+      const oldBackground = JSON.stringify(siteData.background);
+      window.EternalCMS.applyGissy(siteData, revision);
+      if (JSON.stringify(siteData.background) !== oldBackground) applyBackground(siteData.background);
+      if (!siteData.siteSettings?.maintenanceMode && JSON.stringify(siteData.profile) !== oldProfile) renderProfile();
+    }
   } catch (err) {
     console.error('Data yüklenirken hata oluştu:', err);
   }
@@ -130,7 +138,9 @@ function updateLanguageUI() {
   }
 }
 
+let backgroundRenderId = 0;
 function applyBackground(bgConfig) {
+  const renderId = ++backgroundRenderId;
   const defaults = {
     imageUrl: '',
     blur: 20,
@@ -193,13 +203,13 @@ function applyBackground(bgConfig) {
   if (isEnabled && imageUrl) {
     const img = new Image();
     img.onload = () => {
-      if (bgImageElem) {
+      if (renderId === backgroundRenderId && bgImageElem) {
         bgImageElem.style.backgroundImage = `url("${imageUrl}")`;
         bgImageElem.style.opacity = '1';
       }
     };
     img.onerror = () => {
-      if (bgImageElem) {
+      if (renderId === backgroundRenderId && bgImageElem) {
         bgImageElem.style.backgroundImage = 'none';
         bgImageElem.style.opacity = '0';
       }
@@ -241,32 +251,7 @@ function renderSite() {
     if (appContainer) appContainer.classList.remove('hidden');
   }
 
-  // Profile
-  const profile = siteData.profile || {};
-  const avatarElem = document.getElementById('profile-avatar');
-  if (avatarElem) avatarElem.src = profile.avatarUrl || 'gissy.jpg';
-
-  const nameElem = document.getElementById('profile-name');
-  if (nameElem) nameElem.innerText = profile.name || 'Miray K.';
-
-  const handleElem = document.getElementById('profile-handle');
-  if (handleElem) handleElem.innerText = profile.handle || '@kgissydub';
-
-  const verifiedBadge = document.getElementById('verified-badge');
-  if (verifiedBadge) {
-    if (profile.showVerifiedBadge) {
-      verifiedBadge.classList.remove('hidden');
-    } else {
-      verifiedBadge.classList.add('hidden');
-    }
-  }
-
-  const bioContainer = document.getElementById('profile-bio');
-  if (bioContainer && profile.bio) {
-    const bioText = typeof profile.bio === 'object' ? profile.bio[currentLang] : profile.bio;
-    let formattedBio = String(bioText).replace(/[&<>]/g, x=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[x])).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-    bioContainer.innerHTML = formattedBio;
-  }
+  renderProfile();
 
   // Tab Labels
   if (t && t.tabs) {
@@ -321,6 +306,37 @@ function renderSite() {
   if (window.lucide && typeof window.lucide.createIcons === 'function') {
     window.lucide.createIcons();
   }
+}
+
+function renderProfile() {
+  // Profile
+  const profile = siteData.profile || {};
+  const avatarElem = document.getElementById('profile-avatar');
+  const avatarUrl = profile.avatarUrl || 'gissy.jpg';
+  if (avatarElem && avatarElem.getAttribute('src') !== avatarUrl) avatarElem.src = avatarUrl;
+
+  const nameElem = document.getElementById('profile-name');
+  if (nameElem) nameElem.innerText = profile.name || 'Miray K.';
+
+  const handleElem = document.getElementById('profile-handle');
+  if (handleElem) handleElem.innerText = profile.handle || '@kgissydub';
+
+  const verifiedBadge = document.getElementById('verified-badge');
+  if (verifiedBadge) {
+    if (profile.showVerifiedBadge) {
+      verifiedBadge.classList.remove('hidden');
+    } else {
+      verifiedBadge.classList.add('hidden');
+    }
+  }
+
+  const bioContainer = document.getElementById('profile-bio');
+  if (bioContainer && profile.bio) {
+    const bioText = typeof profile.bio === 'object' ? profile.bio[currentLang] : profile.bio;
+    let formattedBio = String(bioText).replace(/[&<>]/g, x=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[x])).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    bioContainer.innerHTML = formattedBio;
+  }
+
 }
 
 function setElemText(id, text) {
